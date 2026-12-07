@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3b36">
+<title>Redfish Planner</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--deep:#0f3b36;--deep2:#174d46;--sand:#f3f0e8;--panel:#fff;--ink:#11211e;--mut:#5a6b66;--line:#ddd6c6;--cu:#d1602a;--go:#2e8b57;--maybe:#d9a21b;--no:#b8322a;--water:#2f7fae}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{background:var(--deep);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 16px 12px}
+header h1{margin:0;font-size:22px;letter-spacing:.2px}
+header p{margin:2px 0 0;color:#c9dbd3;font-size:14px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:var(--deep2);position:sticky;top:0;z-index:1000}
+nav button{flex:none;font:600 15px inherit;font-family:inherit;color:#e8f1ec;background:transparent;border:1px solid #2f6a61;border-radius:99px;min-height:40px;padding:0 14px}
+nav button[aria-selected=true]{background:#fff;color:var(--deep);border-color:#fff}
+main{max-width:1100px;margin:0 auto;padding:14px 12px 60px}
+section.view{display:none}section.view.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+h2{font-size:20px;margin:0 0 8px}h3{font-size:17px;margin:0 0 6px}
+.small{font-size:13px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:600 15px inherit;font-family:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--deep);color:#fff;border-color:var(--deep)}
+button:focus-visible{outline:3px solid var(--cu);outline-offset:2px}
+.src{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.src span{font-size:12px;padding:2px 8px;border-radius:99px;background:#eee8da}
+.src span.ok{background:#d8efe0}.src span.bad{background:#f6dcd8}
+/* calendar */
+.calhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .dow{font-size:12px;color:var(--mut);text-align:center;font-weight:700}
+.day{position:relative;min-height:66px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:4px 5px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.day b{font-size:15px}.day .v{display:block;font-size:11px;font-weight:800;letter-spacing:.3px;margin-top:2px}
+.day .w{display:block;font-size:11px;color:var(--mut)}
+.day.GO{background:#e4f3ea;border-color:var(--go)}.day.GO .v{color:var(--go)}
+.day.MAYBE{background:#fbf2da;border-color:var(--maybe)}.day.MAYBE .v{color:#9a6f00}
+.day.NO{background:#f8e5e2;border-color:var(--no)}.day.NO .v{color:var(--no)}
+.day.out{opacity:.75;border-style:dashed}
+.day.past{opacity:.35}.day.blank{visibility:hidden}
+.day.sel{outline:3px solid var(--deep);outline-offset:1px}
+.day .wk{position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--cu)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+/* plan */
+.verdict{display:flex;gap:14px;align-items:center}
+.badge{font-weight:900;font-size:22px;color:#fff;border-radius:12px;padding:10px 14px;min-width:96px;text-align:center}
+.badge.GO{background:var(--go)}.badge.MAYBE{background:var(--maybe)}.badge.NO{background:var(--no)}
+.badge small{display:block;font-size:12px;font-weight:700;opacity:.9}
+.why{margin:8px 0 0;padding-left:18px}.why li{margin:2px 0}
+.why li.p::marker{color:var(--go)}.why li.m::marker{color:var(--no)}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kv div{background:#f7f4ec;border-radius:8px;padding:8px 10px}
+.kv b{display:block;font-size:17px}.kv span{font-size:12px;color:var(--mut)}
+.alert{background:#fde7e3;border:1px solid #e7a79c;color:#7b1d12;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.timeline li:first-child{border-top:0}
+.timeline .t{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stopn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cu);color:#fff;font-weight:800;font-size:13px;margin-right:6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:#eee8da;margin:2px 4px 2px 0;white-space:nowrap}
+#map{height:min(70vh,560px);border-radius:12px;border:1px solid var(--line)}
+.windrose{background:#fff;border-radius:10px;padding:6px 8px;font:700 12px inherit;font-family:inherit;box-shadow:0 1px 4px rgba(0,0,0,.3);text-align:center}
+.lbl{background:rgba(15,59,54,.92);color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px;padding:2px 6px;white-space:nowrap;box-shadow:none}
+.lbl:before{display:none}
+.pin{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#fff;font-weight:800;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+svg.chart{width:100%;height:150px;display:block}
+.lures{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.lure{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.lure svg{width:100%;height:64px;background:linear-gradient(#e6f1f0,#cfe3e0);border-radius:8px}
+.lure h3{margin:8px 0 4px}
+.lure a{color:var(--cu);font-weight:700}
+.fact{border-left:4px solid var(--water);padding:4px 0 4px 12px;margin:10px 0}
+.fact p{margin:2px 0}
+.fact a{color:var(--water);font-size:13px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
+th{color:var(--mut);font-size:13px}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #c9dbd3;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:560px){.day{min-height:58px;padding:3px}.day .w{display:none}.timeline li{grid-template-columns:64px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Redfish Planner</h1>
+  <p>Aransas Pass · Redfish Bay · Port A — launching from Conn Brown Harbor</p>
+  <div class="src" id="src"><span><span class="spinner"></span> Loading live data…</span></div>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-v="cal">Calendar</button>
+  <button role="tab" aria-selected="false" data-v="plan">Day plan</button>
+  <button role="tab" aria-selected="false" data-v="map">Map</button>
+  <button role="tab" aria-selected="false" data-v="adv">Adventure</button>
+  <button role="tab" aria-selected="false" data-v="lures">Lures</button>
+  <button role="tab" aria-selected="false" data-v="sci">Science</button>
+  <button role="tab" aria-selected="false" data-v="spots">Spots</button>
+</nav>
+<main>
+
+<section class="view on" id="v-cal">
+  <div class="card">
+    <div class="calhead"><button class="btn" id="prev" aria-label="Previous month">‹</button><h2 id="mon" style="margin:0"></h2><button class="btn" id="next" aria-label="Next month">›</button></div>
+    <div class="cal" id="cal"></div>
+    <div class="legend"><span><i style="background:var(--go)"></i>GO</span><span><i style="background:var(--maybe)"></i>MAYBE</span><span><i style="background:var(--no)"></i>NO</span><span><i style="border:1px dashed #888"></i>Outlook (beyond 16-day forecast: tide, moon, season only)</span><span><i style="background:var(--cu);border-radius:50%"></i>Weekend</span></div>
+  </div>
+  <div class="card small">Tap any date to build that day's plan. Days inside the 16-day forecast are scored on live wind, gusts, storms, fronts, pressure, water temperature, NOAA tides, moon and season. Later days are an outlook only — check back as the date gets closer.</div>
+</section>
+
+<section class="view" id="v-plan">
+  <div id="plan"><div class="card">Pick a date on the Calendar.</div></div>
+</section>
+
+<section class="view" id="v-map">
+  <div class="card" style="padding:8px">
+    <div class="row" style="margin:0 4px 8px"><b id="maptitle">All spots</b><span class="small" id="mapnote"></span></div>
+    <div id="map"></div>
+    <p class="small" style="margin:8px 4px 0">Orange dashed = run routes (planning lines, not a safe-water track — follow marked channels and your chart/GPS; switch to the NOAA chart layer to see channels). Red arrows = drift direction (downwind). Blue arrows = tidal current. Redfish Bay is a State Scientific Area: uprooting seagrass with a prop is illegal — idle, pole or trolling motor on the grass.</p>
+  </div>
+</section>
+
+<section class="view" id="v-adv">
+  <div class="card"><h2>Adventure days</h2><p class="small" style="margin:0">Farther, wilder water for when you want something new. Pick a date on the Calendar first — each trip is rated for that day's wind, season and water temperature, best first. Tap a trip for the full plan and map.</p></div>
+  <div id="adv"></div>
+</section>
+
+<section class="view" id="v-lures">
+  <div class="card"><h2>Lure box</h2><p class="small" style="margin:0">Drawings show the lure type; tap "Shop" for real photos and current models. The day plan picks from this box based on water temperature, light, wind and clarity.</p></div>
+  <div class="lures" id="lures"></div>
+</section>
+
+<section class="view" id="v-sci">
+  <div class="card"><h2>What the science says — and how the planner uses it</h2><p class="small" style="margin:0">Pulled from TPWD, Texas A&amp;M and UT Marine Science research, NOAA, and Texas guide reports. Live reports change weekly: <a href="https://tpwd.texas.gov/fishboat/fish//action/reptmap.php?EcoRegion=GC">TPWD Gulf Coast fishing report</a> · <a href="https://forecast.weather.gov/shmrn.php?mz=gmz236">NWS marine forecast: Copano, Aransas &amp; Redfish Bays</a> · <a href="https://tidesandcurrents.noaa.gov/ports/textscreen.shtml?port=cc">NOAA Corpus Christi PORTS (live wind, water level, water temp)</a></p></div>
+  <div class="card" id="sci"></div>
+</section>
+
+<section class="view" id="v-spots">
+  <div class="card"><h2>Spots</h2><p class="small">Pins marked approx. were placed by hand. Turn on edit mode, drag a pin to the right place on the satellite map, and it's saved on this phone.</p>
+  <div class="row"><button class="btn pri" id="edit">Edit pin locations: off</button><button class="btn" id="reset">Reset pins</button><label class="row small"><input type="checkbox" id="longruns"> Allow long runs (Fish Pass)</label></div></div>
+  <div class="card"><table id="spt"><thead><tr><th>#</th><th>Spot</th><th>Best for</th><th>Protected from</th></tr></thead><tbody></tbody></table></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+<script>
+{
+/* ================= CONFIG ================= */
+const LAT=27.87,LON=-97.11,STATION='8775237',TZ='America/Chicago';
+const LAUNCH={name:'Conn Brown Harbor ramp',lat:27.8998,lng:-97.1365};
+const CRUISE_MPH=24; // Whaler 15 / 70 hp cruise, light load
+const BAY_LAG_H=1.5; // inner-bay spots lag Port A gauge
+const DIRS=['N','NE','E','SE','S','SW','W','NW'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fmtT=d=>{if(!d)return'—';let h=d.getHours(),m=d.getMinutes();return `${(h%12)||12}:${pad(m)}${h<12?'a':'p'}`};
+const dir8=deg=>DIRS[Math.round(((deg%360)+360)%360/45)%8];
+const dir16=deg=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(((deg%360)+360)%360/22.5)%16];
+const addH=(d,h)=>new Date(d.getTime()+h*3600e3);
+const cToF=c=>c*9/5+32;
+
+/* ================= SPOTS ================= */
+// prot: 0..1 protection from wind coming FROM each of N,NE,E,SE,S,SW,W,NW
+// flood: bearing current flows toward on a rising tide
+const SPOTS0=[
+{id:1,name:'Redfish Bay grass flats & potholes',lat:27.872,lng:-97.125,approx:1,type:'flat',prot:[.4,.4,.5,.5,.4,.5,.7,.6],season:{W:.9,Sp:.9,Su:.6,F:.8},water:{low:1,mid:.8,high:.5},flood:330,via:[],best:'Winter potholes on low water; spring dawn sight-casting',how:'Sight-cast pushes and tailers; on low water work the deeper potholes and guts at the flat edges.'},
+{id:2,name:'South Bay (Aransas Pass)',lat:27.888,lng:-97.118,approx:1,type:'flat',prot:[.6,.5,.6,.6,.5,.6,.9,.8],season:{W:.6,Sp:1,Su:.7,F:.9},water:{low:.4,mid:.9,high:1},flood:330,via:[],best:'Rising-tide pushes, dawn topwater, fall marsh edges',how:'Rising water pushes reds up onto the grass and shoreline; fish the edges at first light.'},
+{id:3,name:'Lighthouse Lakes & Harbor Island back lakes',lat:27.8670,lng:-97.0844,type:'marsh',prot:[.9,.9,.9,.9,.9,.9,.9,.9],season:{W:.8,Sp:.9,Su:.6,F:1},water:{low:.6,mid:.9,high:1},flood:300,drains:1,via:[[27.872,-97.115]],best:'Windy days behind the mangroves; fall drains on a falling tide',how:'Pole or wade the mangrove edges and cuts. Falling tide: sit on drain mouths as bait gets pulled out of the marsh.'},
+{id:4,name:'Lydia Ann Channel shorelines',lat:27.8642,lng:-97.0564,type:'edge',prot:[.4,.6,.8,.7,.4,.5,.8,.6],season:{W:.9,Sp:.5,Su:.8,F:.9},water:{low:1,mid:.8,high:.6},flood:0,via:[[27.866,-97.115],[27.842,-97.10],[27.838,-97.068],[27.846,-97.056]],best:'Cold-water refuge edges; summer drop-offs; fall bulls',how:'Drift or Power-Pole the flat-to-channel drop-off; reds slide to the first deep edge when it is cold or bright.'},
+{id:5,name:'Conn Brown Harbor & ICW edges',lat:27.905,lng:-97.128,approx:1,type:'edge',prot:[.6,.6,.5,.5,.6,.7,.9,.8],season:{W:.8,Sp:.4,Su:.4,F:.5},water:{low:1,mid:.6,high:.4},flood:0,via:[],best:'Blown-out post-front days on the deeper ICW edges',how:'Slow-drag soft plastics along the ICW drop-off and dark mud; deeper water holds heat after a front.'},
+{id:6,name:"Corpus Christi Channel edge (Charlie's Pasture)",lat:27.8360,lng:-97.0863,type:'edge',prot:[.5,.5,.4,.4,.7,.7,.5,.5],season:{W:.7,Sp:.6,Su:.9,F:.7},water:{low:.9,mid:.8,high:.6},flood:270,via:[[27.866,-97.115],[27.842,-97.10]],best:'Summer mid-morning drop-off; fallback when flats are crowded',how:'Fish the flat-to-channel break, not the ship channel; watch for wakes and traffic.'},
+{id:7,name:'Port Aransas jetties & surf',lat:27.8340,lng:-97.0436,type:'pass',prot:[.5,.3,0,0,.2,.6,.7,.6],season:{W:.5,Sp:.4,Su:.7,F:1},water:{low:.7,mid:.8,high:.8},flood:300,maxWind:11,via:[[27.866,-97.115],[27.842,-97.10],[27.838,-97.068]],best:'Fall bull red run (mid-Aug–Oct); calm-day summer surf',how:'Anchor off the jetty or drift the channel edge with cut mullet/crab on circle hooks; release the bulls. Calm forecasts only in a 15-ft boat.'},
+{id:8,name:'East Flats (Mustang Island)',lat:27.800,lng:-97.105,approx:1,type:'flat',prot:[.2,.3,.8,.8,.6,.3,.2,.2],season:{W:.8,Sp:.8,Su:.6,F:1},water:{low:.8,mid:1,high:.8},flood:270,via:[[27.866,-97.115],[27.839,-97.11]],best:'Late-winter afternoon warm-up; October schooling reds',how:'Big open flat: read the guts on low tide, watch for birds and mud boils over schools in fall.'},
+{id:9,name:'Shamrock Cove',lat:27.7482,lng:-97.1656,type:'cove',prot:[.1,.3,.9,.9,.8,.4,.1,.1],season:{W:.7,Sp:.8,Su:.6,F:.8},water:{low:.7,mid:.9,high:.9},flood:240,via:[[27.866,-97.12],[27.839,-97.13],[27.79,-97.16]],best:'Lee on E/SE/S winds (Mustang Island blocks the wind)',how:'Work the grass line and shoreline; afternoon bite after full-moon nights.'},
+{id:10,name:'Ingleside Cove',lat:27.8389,lng:-97.2296,type:'cove',prot:[.9,.8,.4,.2,.1,.2,.5,.9],season:{W:.8,Sp:.6,Su:.5,F:.7},water:{low:.7,mid:.9,high:.9},flood:270,via:[[27.866,-97.13],[27.839,-97.16]],best:'Lee on N/NW winds after a front (north shore of Corpus Christi Bay)',how:'Shoreline grass and shell edges; slow presentations in cold post-front water.'},
+{id:11,name:'Fish Pass (Mustang Island)',lat:27.6852,lng:-97.1770,type:'pass',prot:[.3,.3,.2,.2,.3,.4,.5,.4],season:{W:.8,Sp:.5,Su:.5,F:.9},water:{low:.8,mid:.8,high:.8},flood:300,long:1,via:[[27.866,-97.13],[27.839,-97.15],[27.75,-97.19],[27.70,-97.19]],best:'Winter and fall reds off the pass and jetty ends',how:'Long run — usually better reached by truck and wading. Fish the pass mouth on moving water.'},
+{id:12,name:'Estes Flats',lat:27.935,lng:-97.115,approx:1,type:'flat',prot:[.7,.4,.3,.3,.4,.6,.9,.9],season:{W:.7,Sp:.9,Su:.6,F:.8},water:{low:.5,mid:.9,high:1},flood:340,via:[[27.92,-97.122]],best:'North-side grass flats; lee on W/NW winds',how:'Shallow grass — same no-prop-scarring rules as Redfish Bay. Pole the shoreline potholes.'}
+];
+let SPOTS=JSON.parse(JSON.stringify(SPOTS0));
+try{const s=JSON.parse(localStorage.getItem('rp_spots')||'null');if(s)s.forEach(p=>{const o=SPOTS.find(x=>x.id===p.id);if(o){o.lat=p.lat;o.lng=p.lng;o.approx=0;o.moved=1}})}catch(e){}
+let LONGRUNS=false;try{LONGRUNS=localStorage.getItem('rp_long')==='1'}catch(e){}
+
+/* ================= LURES ================= */
+const shop=q=>'https://www.google.com/search?tbm=shop&q='+encodeURIComponent(q);
+const LURES=[
+{id:'paddle',name:'Paddletail on a jighead',ex:'Bass Assassin Sea Shad, Down South Lures, Saltwater Assassin',rig:'1/8 oz jighead (1/16 oz on skinny flats, 1/4 oz in channels/wind)',when:'Everything, all year — the default search bait. Slow-drag in cold water.',colors:'Clear: pearl/chartreuse, glow, new penny. Stained: plum, root beer/chartreuse, black/chartreuse',q:'Bass Assassin Sea Shad paddle tail'},
+{id:'jerk',name:'Weedless jerk shad',ex:'Z-Man, Saltwater Assassin, Bass Assassin 5" shad',rig:'Weighted swimbait/EWG hook — skips over grass, lands soft',when:'Sight-casting tailers and pushes over shallow grass; calm, clear days',colors:'Pearl, glow, natural shad; darker in low light',q:'weedless jerk shad saltwater soft plastic'},
+{id:'spoon',name:'Gold weedless spoon',ex:'Johnson Silver Minnow, 1/4–1/2 oz gold',rig:'Barrel swivel 18" up the leader to stop line twist',when:'Wind, grass, off-color water, schooling reds, winter potholes on a slow roll',colors:'Gold (silver on bright, clear days)',q:'Johnson Silver Minnow gold spoon 1/4 oz'},
+{id:'top',name:'Walking topwater',ex:'Heddon Super Spook Jr, MirrOlure She Dog',rig:'Loop knot, no snap; walk-the-dog cadence',when:'First and last light on slick water, warm months; mullet present',colors:'Bone, chrome/black back, mullet',q:'Heddon Super Spook Jr bone'},
+{id:'cork',name:'Popping cork + shrimp',ex:'Bomber Paradise Popper X-Treme with Gulp! Shrimp or live shrimp',rig:'Cork 18–30" above a 1/16 oz jig or #1 hook',when:'Wind, stained water, beginners, cold-water slow days, edges of guts',colors:'New penny, natural shrimp, chartreuse',q:'Paradise Popper X-Treme popping cork'},
+{id:'shrimp',name:'Soft-plastic shrimp',ex:'Egret Vudu Shrimp, D.O.A. Shrimp',rig:'Pre-rigged or 1/16 oz jig; twitch and let it fall',when:'Clear water, finicky fish, fall shrimp migration (reds feed heavily on white shrimp in fall)',colors:'Natural, glow, root beer',q:'Egret Vudu Shrimp'},
+{id:'twitch',name:'Suspending twitchbait',ex:'MirrOlure MirrOdine, Paul Brown Corky',rig:'Loop knot; twitch-twitch-pause, long pauses in cold water',when:'Cold water (<62°F), big-trout bonus, slow winter days over mud',colors:'Pink/silver, chartreuse/gold, black/gold',q:'MirrOlure MirrOdine suspending twitchbait'},
+{id:'natural',name:'Cut mullet / blue crab',ex:'Fresh cut mullet or half crab on a fishfinder rig',rig:'7/0–8/0 circle hook, 60–80 lb leader, 2–4 oz sinker; never set the hook — just reel',when:'Bull reds at the jetties/passes (mid-Aug–Oct), surf, deep channel edges',colors:'—',q:'circle hook fishfinder rig bull redfish'}
+];
+const LURE_SVG={
+paddle:`<svg viewBox="0 0 200 64"><path d="M40 32c18-12 60-14 92-8 10 2 18 0 24-6l8 0c-2 8-2 20 0 28h-8c-6-6-14-8-24-6-32 6-74 4-92-8z" fill="#efe3c3" stroke="#8a7d5a"/><path d="M156 18c8 4 8 24 0 28" fill="#b8e04a" stroke="#6b8a1e"/><circle cx="38" cy="32" r="11" fill="#c23b2b"/><circle cx="34" cy="29" r="3" fill="#fff"/><path d="M28 32 Q20 32 18 44" stroke="#666" stroke-width="2" fill="none"/></svg>`,
+jerk:`<svg viewBox="0 0 200 64"><path d="M30 32c30-14 90-14 140-4l14-6-4 10 4 10-14-6c-50 10-110 10-140-4z" fill="#f4f4ef" stroke="#888"/><path d="M60 30 L60 38 Q66 50 80 44" stroke="#555" stroke-width="2" fill="none"/><path d="M52 28 h20 v6 h-20z" fill="#777"/></svg>`,
+spoon:`<svg viewBox="0 0 200 64"><defs><linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#f5d36b"/><stop offset="1" stop-color="#b8860b"/></linearGradient></defs><path d="M50 32c20-18 90-20 110-4 6 4 6 4 0 8-20 16-90 14-110-4z" fill="url(#gs)" stroke="#8a6a10"/><path d="M60 32 L150 32" stroke="#555" stroke-width="2"/><path d="M150 32 q10 0 12 10" stroke="#555" stroke-width="2" fill="none"/><circle cx="44" cy="32" r="4" fill="none" stroke="#555" stroke-width="2"/></svg>`,
+top:`<svg viewBox="0 0 200 64"><path d="M30 34c10-12 110-16 140-4 6 3 6 5 0 8-30 12-130 8-140-4z" fill="#f2ead6" stroke="#7a7060"/><path d="M60 24c30-4 80-4 106 4" stroke="#333" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="52" cy="31" r="3" fill="#222"/><path d="M80 40 l-4 12 m8-12 l4 12 M130 40 l-4 12 m8-12 l4 12" stroke="#555" stroke-width="2"/><path d="M0 46 h200" stroke="#7fb6c4" stroke-width="2" stroke-dasharray="6 6"/></svg>`,
+cork:`<svg viewBox="0 0 200 64"><path d="M20 10 L60 10" stroke="#555"/><ellipse cx="70" cy="14" rx="10" ry="7" fill="#e0532b"/><path d="M70 21 v8" stroke="#555"/><circle cx="70" cy="33" r="3" fill="#ddd"/><path d="M70 36 Q100 50 130 46" stroke="#999" fill="none" stroke-dasharray="3 3"/><path d="M130 44c10-6 30-6 44 0-4 8-30 10-44 4z" fill="#e8c9a8" stroke="#a07c5a"/><path d="M174 44 l14 -8 M174 46 l14 4" stroke="#a07c5a"/><path d="M0 24 h200" stroke="#7fb6c4" stroke-width="2" stroke-dasharray="6 6"/></svg>`,
+shrimp:`<svg viewBox="0 0 200 64"><path d="M40 36c10-20 70-24 110-10 10 4 12 12 4 18-24 14-90 12-114-8z" fill="#e8cfae" stroke="#a07c5a"/><path d="M150 30 l40 -16 M150 32 l42 -6" stroke="#a07c5a"/><path d="M70 44 l-6 10 M86 46 l-4 10 M102 46 l-2 10" stroke="#a07c5a"/><circle cx="140" cy="30" r="3" fill="#222"/><path d="M40 36 l-16 -8 l4 10 l-4 10z" fill="#e8cfae" stroke="#a07c5a"/></svg>`,
+twitch:`<svg viewBox="0 0 200 64"><path d="M40 32c10-14 100-16 130-4 6 2 6 6 0 8-30 12-120 10-130-4z" fill="#f0b3c9" stroke="#9a5a72"/><path d="M60 26c30-6 80-6 106 0" stroke="#bfc6cf" stroke-width="6"/><circle cx="158" cy="30" r="3" fill="#222"/><path d="M90 40 l-4 12 m8-12 l4 12 M120 40 l-4 12 m8-12 l4 12" stroke="#555" stroke-width="2"/></svg>`,
+natural:`<svg viewBox="0 0 200 64"><path d="M20 32 h60" stroke="#555" stroke-width="2"/><rect x="60" y="26" width="10" height="12" fill="#777"/><path d="M80 32 Q110 32 120 44" stroke="#999" fill="none"/><path d="M118 30 c14-10 40-10 52 0 -6 10-40 12-52 0z" fill="#aab7c4" stroke="#5f6f80"/><path d="M118 30 l-6 -6 l0 12z" fill="#aab7c4"/><path d="M150 46 a10 6 0 1 0 20 0 a10 6 0 1 0 -20 0" fill="#3d6fa8" stroke="#244a75"/><path d="M110 40 q0 10 8 10 q6 0 6 -6" stroke="#555" stroke-width="2" fill="none"/></svg>`
+};
+
+/* ================= SCIENCE ================= */
+const SCI=[
+['Tides here are mostly once a day — and wind often beats the moon.','Texas tides are small and chiefly diurnal; strong steady winds raise or drop bay levels more than the astronomical tide does. Onshore (E/SE) wind pushes Gulf water in and floods the flats; offshore (N/NW) wind after a front drains them.','Planner uses NOAA predictions plus wind direction to call high water (marsh/back lakes) vs low water (potholes, guts, channel edges).','https://www.nps.gov/parkhistory/online_books/pais/1980-17/sec3b.htm','Texas Bureau of Economic Geology'],
+['Reds move shallow-to-deep with tide and temperature.','TPWD: daily movement from the shallows to deeper water is driven by tides and water temperature; in winter, anglers find concentrations in rivers and tidal creeks. "Tailing" is head-down feeding in shallow grass.','Cold water → midday window and deeper refuges; warm water → dawn/dusk on the flats, edges at midday.','https://tpwd.texas.gov/huntwild/wild/species/reddrum','TPWD species profile'],
+['Seagrass, oyster and habitat EDGES hold reds.','Acoustic tracking in the Mission-Aransas Reserve (your bay system) showed heavy seagrass use, with red drum often on oyster reef and on boundaries between habitat types, and more often in shallow habitat than trout. On reefs, red drum preferred ~0.5 m (20") depths.','Plans target grass edges, pothole rims, reef edges and flat-to-channel breaks — not open bottom.','https://prod.tamug.cloud.tamu.edu/rooker/pdf/Moulton_etal_2017.pdf','Texas A&M Galveston (Moulton et al. 2017)'],
+['Cold and fresh water get reds moving.','Telemetry in a Texas estuary found the chance of bay-scale movement for red drum rose with falling salinity and temperatures below 16 °C (61 °F).','Below ~61°F the planner expects fish to relocate toward deeper, warmer refuges and shortens the shallow-flat window.','https://prod.tamug.cloud.tamu.edu/rooker/pdf/Dance_2015.pdf','Dance & Rooker 2015'],
+['Freezes kill fish that can’t reach deep water.','TPWD: if fish don’t reach deeper, temperature-stable water in extreme cold they can die once water hits a threshold; Galveston Bay hit ~40°F in the Feb 2021 kill.','Water under 50°F flags the day as poor; plan shifts to deep edges, slow presentations — and leave stressed fish alone during freeze closures.','https://tpwd.texas.gov/newsmedia/releases/?req=20210223b','TPWD news release'],
+['Match the season’s food.','Galveston Bay stomach study (598 reds): fall diet dominated by white shrimp, spring by Gulf menhaden, blue crab important year-round.','Fall plans lean on shrimp imitations and corks; spring on baitfish-profile paddletails/jerkbaits; crab-colored and natural options all year.','https://repositories.tdl.org/tamug-ir/handle/1969.3/23458','Scharf & Schlicht 2000, Estuaries'],
+['They hunt by scent and feed hardest around dark.','Research on estuarine red drum found peak feeding in the hours just after dark; Texas writers note reds rely heavily on scent, so stained water isn’t a deal-breaker.','Dawn and dusk windows rank high; in stained water the planner adds scented baits (Gulp!, cut bait) and louder lures (spoon, cork).','https://bioone.org/journals/marine-and-coastal-fisheries/volume-4/issue-1/19425120.2012.699018/Seasonal-and-Ontogenetic-Variation-in-the-Diet-and-Daily-Ration/10.1080/19425120.2012.699018.short','Marine & Coastal Fisheries 2012'],
+['The bull red run is a spawn — at the passes, mid-Aug to mid-Oct.','TPWD: spawning runs mid-August through mid-October in Gulf waters near passes and shorelines. Peak on the Texas coast is around Oct 1, and spawning frequency rises in the 4–6 days around the full moon.','Aug–Oct full-moon weeks boost the Port A jetty / Lydia Ann bull plan (calm days only).','https://srac.tamu.edu/fact-sheets/serve/298','SRAC / Texas A&M fact sheet'],
+['Fronts: feed before, lockjaw right after.','Guide reports and marine forecasts show the classic pattern: south wind and falling pressure ahead of a front, then 20–25 kt north wind, blown-out low water and cold, clear conditions behind it.','Planner detects fronts in the forecast (north wind shift + pressure jump): bonus the day before, penalty the day after, and day 2–3 = clear-water midday sight-fishing.','https://forecast.weather.gov/shmrn.php?mz=gmz236','NWS Corpus Christi marine forecast'],
+['Rules you need on the boat.','Red drum: 3 per day, 20–28" slot; one oversized red per license year with the Red Drum Tag. Uprooting seagrass with a propeller is illegal in the Redfish Bay State Scientific Area (and statewide since 2013).','Shown on every plan; drift/pole guidance keeps you off the grass on plane.','https://tpwd.texas.gov/regulations/outdoor-annual/fishing/saltwater-fishing/bag-length-limits/drum-bag-length-limits','TPWD Outdoor Annual']
+];
+
+/* ================= ASTRONOMY ================= */
+const RAD=Math.PI/180;
+function moonDec(date){const d=(date.getTime()/864e5)-10957.5;const L=RAD*(218.316+13.176396*d),M=RAD*(134.963+13.064993*d),F=RAD*(93.272+13.229350*d);const l=L+RAD*6.289*Math.sin(M),b=RAD*5.128*Math.sin(F),e=RAD*23.4397;return Math.asin(Math.sin(b)*Math.cos(e)+Math.cos(b)*Math.sin(e)*Math.sin(l))/RAD}
+function moonInfo(day){ // day = local midnight Date
+  const noon=addH(day,12);const il=SunCalc.getMoonIllumination(noon);const ph=il.phase;
+  let name=ph<.03||ph>.97?'New moon':ph<.22?'Waxing crescent':ph<.28?'First quarter':ph<.47?'Waxing gibbous':ph<.53?'Full moon':ph<.72?'Waning gibbous':ph<.78?'Last quarter':'Waning crescent';
+  // transit (overhead) and underfoot by sampling altitude
+  let best=-9,bt=null,worst=9,wt=null;for(let m=0;m<1440;m+=10){const t=new Date(day.getTime()+m*6e4);const a=SunCalc.getMoonPosition(t,LAT,LON).altitude;if(a>best){best=a;bt=t}if(a<worst){worst=a;wt=t}}
+  const nf=Math.min(Math.abs(ph-0),Math.abs(ph-1),Math.abs(ph-.5))*29.53;
+  return {name,illum:Math.round(il.fraction*100),over:bt,under:wt,daysFromNF:nf,dec:Math.abs(moonDec(noon))};
+}
+function sunInfo(day){const t=SunCalc.getTimes(addH(day,12),LAT,LON);return {rise:t.sunrise,set:t.sunset,dawn:t.dawn,dusk:t.dusk}}
+
+/* ================= DATA ================= */
+const DATA={wx:null,marine:null,tides:null,hilo:null,wtemp:null,wlev:null,alerts:[],status:{}};
+const today0=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
+function setSrc(k,ok,label){DATA.status[k]={ok,label};document.getElementById('src').innerHTML=Object.values(DATA.status).map(s=>`<span class="${s.ok?'ok':'bad'}">${s.ok?'✓':'✕'} ${esc(s.label)}</span>`).join('')}
+async function getJSON(u,ms=15000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const noaa=(p)=>'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+new URLSearchParams(Object.assign({station:STATION,units:'english',time_zone:'lst_ldt',format:'json',application:'redfish_planner'},p));
+const nd=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
+const parseLocal=s=>{const [a,b]=s.split(/[ T]/);const [y,m,d]=a.split('-').map(Number);const [H,M]=(b||'0:0').split(':').map(Number);return new Date(y,m-1,d,H,M)};
+async function loadAll(){
+  const b=addH(today0,-48),e=new Date(today0.getFullYear(),today0.getMonth()+3,0);
+  const jobs=[
+   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,weather_code,cloud_cover,pressure_msl&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=${encodeURIComponent(TZ)}&forecast_days=16&past_days=2`).then(j=>{DATA.wx=j.hourly.time.map((t,i)=>({t:parseLocal(t),temp:j.hourly.temperature_2m[i],ws:j.hourly.wind_speed_10m[i],wd:j.hourly.wind_direction_10m[i],wg:j.hourly.wind_gusts_10m[i],pp:j.hourly.precipitation_probability[i],code:j.hourly.weather_code[i],cc:j.hourly.cloud_cover[i],p:j.hourly.pressure_msl[i]}));setSrc('wx',1,'Wind & weather (Open-Meteo)')}).catch(()=>setSrc('wx',0,'Wind & weather')),
+   getJSON(`https://marine-api.open-meteo.com/v1/marine?latitude=27.80&longitude=-96.98&hourly=sea_surface_temperature&timezone=${encodeURIComponent(TZ)}&forecast_days=16`).then(j=>{DATA.marine=j.hourly.time.map((t,i)=>({t:parseLocal(t),sst:j.hourly.sea_surface_temperature[i]}));setSrc('mar',1,'Water temp forecast')}).catch(()=>setSrc('mar',0,'Water temp forecast')),
+   getJSON(noaa({product:'predictions',datum:'MLLW',interval:'h',begin_date:nd(b),end_date:nd(e)})).then(j=>{DATA.tides=j.predictions.map(p=>({t:parseLocal(p.t),v:+p.v}));setSrc('tide',1,'NOAA tides 8775237')}).catch(()=>setSrc('tide',0,'NOAA tides (using moon model)')),
+   getJSON(noaa({product:'predictions',datum:'MLLW',interval:'hilo',begin_date:nd(b),end_date:nd(e)})).then(j=>{DATA.hilo=j.predictions.map(p=>({t:parseLocal(p.t),v:+p.v,type:p.type}))}).catch(()=>{}),
+   getJSON(noaa({product:'water_temperature',date:'latest'})).then(j=>{DATA.wtemp={v:+j.data[0].v,t:parseLocal(j.data[0].t)};setSrc('wt',1,'NOAA water temp now')}).catch(()=>setSrc('wt',0,'NOAA water temp now')),
+   getJSON(noaa({product:'water_level',date:'latest',datum:'MLLW'})).then(j=>{DATA.wlev={v:+j.data[0].v,t:parseLocal(j.data[0].t)}}).catch(()=>{}),
+   getJSON(`https://api.weather.gov/alerts/active?point=${LAT},${LON}`).then(j=>{DATA.alerts=(j.features||[]).map(f=>({ev:f.properties.event,head:f.properties.headline,ends:f.properties.ends||f.properties.expires,onset:f.properties.onset||f.properties.effective}));setSrc('nws',1,'NWS alerts')}).catch(()=>setSrc('nws',0,'NWS alerts'))
+  ];
+  await Promise.allSettled(jobs);
+  analyzeFronts();
+  renderCal();
+  if(SEL)openDay(SEL,false);
+}
+
+/* ================= ANALYSIS ================= */
+const isNorth=d=>d>=290||d<=70;
+let FRONTS=[];
+function analyzeFronts(){FRONTS=[];const W=DATA.wx;if(!W)return;
+  for(let i=6;i<W.length-6;i++){const a=W[i-1],b=W[i];
+    if(!isNorth(a.wd)&&isNorth(b.wd)){const nxt=W.slice(i,i+6);const strong=nxt.filter(x=>isNorth(x.wd)&&x.ws>=13).length>=3;const pr=(W[Math.min(i+12,W.length-1)].p-W[i-1].p);if(strong&&pr>=2.5){if(!FRONTS.length||b.t-FRONTS[FRONTS.length-1]>36*3600e3)FRONTS.push(b.t)}}}}
+function hoursRel(t){let since=null,until=null;for(const f of FRONTS){const h=(t-f)/3600e3;if(h>=0&&(since===null||h<since))since=h;if(h<0&&(until===null||-h<until))until=-h}return{since,until}}
+function wxRange(a,b){return DATA.wx?DATA.wx.filter(x=>x.t>=a&&x.t<b):[]}
+function tideAt(t){const T=DATA.tides;if(!T||!T.length)return null;if(t<T[0].t||t>T[T.length-1].t)return null;let i=T.findIndex(x=>x.t>t);if(i<=0)return T[0].v;const a=T[i-1],b=T[i];return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}
+function stageAt(t){ // uses bay lag
+  const tt=addH(t,-BAY_LAG_H);const v=tideAt(tt),v2=tideAt(addH(tt,1));if(v==null||v2==null)return null;const d=v2-v;return{v,trend:Math.abs(d)<.03?'slack':d>0?'rising':'falling'}}
+function seasonKey(m,wt){if(wt!=null){if(wt<60)return'W';if(wt>=82)return'Su'}return [11,0,1].includes(m)?'W':[2,3,4].includes(m)?'Sp':[5,6,7].includes(m)?'Su':'F'}
+const CLIM=[58,60,66,73,79,84,86,87,84,77,68,61];
+function waterTemp(day){let src='estimate (monthly average)',v=CLIM[day.getMonth()];
+  if(DATA.marine){const r=DATA.marine.filter(x=>x.t>=addH(day,6)&&x.t<addH(day,14)&&x.sst!=null);if(r.length){v=cToF(r.reduce((s,x)=>s+x.sst,0)/r.length);src='Gulf forecast (bays can run colder after fronts)'}}
+  if(DATA.wtemp&&Math.abs(day-today0)<2*864e5){v=DATA.wtemp.v;src='NOAA Port A gauge, '+fmtT(DATA.wtemp.t)}
+  return{v:Math.round(v),src}}
+function dayRange(day){if(!DATA.hilo)return null;const h=DATA.hilo.filter(x=>x.t>=day&&x.t<addH(day,24));if(!h.length)return null;const vs=DATA.tides?DATA.tides.filter(x=>x.t>=day&&x.t<addH(day,24)).map(x=>x.v):h.map(x=>x.v);return{range:Math.max(...vs)-Math.min(...vs),hilo:h}}
+
+function scoreDay(day){
+  const m=day.getMonth();const sun=sunInfo(day),moon=moonInfo(day);const wt=waterTemp(day);const sk=seasonKey(m,wt.v);
+  const R=[];let s=50,safety=null;const inFc=DATA.wx&&DATA.wx.some(x=>x.t>=addH(day,6)&&x.t<addH(day,7));
+  const win=fishWindow(day,sun,wt.v);
+  // tide
+  const tr=dayRange(day);
+  if(tr){if(tr.range>=1.2){s+=10;R.push(['p',`Strong tide day: ${tr.range.toFixed(1)} ft range at Port A`])}else if(tr.range>=.8){s+=5;R.push(['p',`Decent tide range: ${tr.range.toFixed(1)} ft`])}else if(tr.range<.4){s-=5;R.push(['m',`Weak tide: only ${tr.range.toFixed(1)} ft range — little moving water`])}}
+  else{const k=moon.dec;if(k>=22){s+=8;R.push(['p',`Strong tide cycle (moon ${k.toFixed(0)}° from equator)`])}else if(k<10){s-=5;R.push(['m','Weak "equatorial" tide — little water movement'])}}
+  // moon
+  if(moon.daysFromNF<=2){s+=3;R.push(['p',`Within 2 days of the ${moon.illum>50?'full':'new'} moon`])}
+  const solIn=[moon.over,moon.under].filter(t=>t&&t>=win.a&&t<=win.b);if(solIn.length){s+=4;R.push(['p',`Solunar major inside your window (${solIn.map(fmtT).join(', ')})`])}
+  // season
+  const sb={0:0,1:0,2:2,3:4,4:4,5:-2,6:-2,7:-2,8:4,9:6,10:6,11:0}[m];s+=sb;if(sb>0)R.push(['p','Prime season']);if(sb<0)R.push(['m','Summer heat: short dawn/dusk windows']);
+  if([7,8,9].includes(m)&&moon.daysFromNF<=6&&moon.name.includes('Full')){R.push(['p','Bull red spawn week (full moon, Aug–Oct) — jetty/pass option'])}
+  // water temp
+  if(wt.v<52){s-=15;R.push(['m',`Cold water ~${wt.v}°F — fish deep, slow, midday`])}else if(wt.v<60){s-=5;R.push(['m',`Cool water ~${wt.v}°F — slow down, midday bite`])}else if(wt.v>=70&&wt.v<=82){s+=5;R.push(['p',`Ideal water temp ~${wt.v}°F`])}else if(wt.v>88){s-=8;R.push(['m',`Hot water ~${wt.v}°F — dawn only`])}
+  let wx=null;
+  if(inFc){
+    const hrs=wxRange(win.a,win.b);const am=hrs.length?hrs:wxRange(addH(day,6),addH(day,12));
+    const ws=am.reduce((a,x)=>a+x.ws,0)/am.length,wg=Math.max(...am.map(x=>x.wg));
+    // vector mean direction
+    let u=0,v=0;am.forEach(x=>{u+=Math.sin(x.wd*RAD)*x.ws;v+=Math.cos(x.wd*RAD)*x.ws});const wd=(Math.atan2(u,v)/RAD+360)%360;
+    wx={ws,wg,wd,hrs:wxRange(addH(day,5),addH(day,20))};
+    const w=ws<=8?20:ws<=12?12:ws<=15?3:ws<=18?-10:ws<=22?-25:-40;s+=w;R.push([w>=0?'p':'m',`Wind ${dir16(wd)} ${Math.round(ws)} mph avg, gusts ${Math.round(wg)} during your window`]);
+    if(wg>30){s-=15}
+    if(ws>=20||wg>=32)safety='Wind too strong for a 15-ft boat in open bay water';
+    const storm=am.some(x=>x.code>=95);if(storm){s-=20;R.push(['m','Thunderstorms forecast in your window — lightning risk'])}
+    const pp=Math.max(...am.map(x=>x.pp??0));if(pp>60){s-=8;R.push(['m',`Rain chance up to ${pp}%`])}
+    const p0=DATA.wx.find(x=>x.t>=addH(day,-18)),p1=DATA.wx.find(x=>x.t>=addH(day,6));if(p0&&p1){const dp=p1.p-p0.p;wx.dp=dp;if(dp<=-3)R.push(['p',`Pressure falling ${dp.toFixed(1)} hPa — fish often feed ahead of weather`]);if(dp>=4)R.push(['m',`Pressure jumping +${dp.toFixed(1)} hPa — post-front`])}
+    const fr=hoursRel(addH(day,9));wx.front=fr;
+    if(fr.until!=null&&fr.until<=30){s+=8;R.push(['p',`Front arriving in ~${Math.round(fr.until)} h — pre-front feed (watch for storms on the leading edge)`])}
+    if(fr.since!=null&&fr.since<24){s-=10;R.push(['m','Front passed in the last 24 h — expect lockjaw, low water, north wind'])}
+    else if(fr.since!=null&&fr.since<72&&ws<=12){s+=4;R.push(['p','Day 2–3 after a front: clearing water, sight-fish midday'])}
+    const cc=am.reduce((a,x)=>a+x.cc,0)/am.length;wx.cc=cc;
+    DATA.alerts.forEach(al=>{const on=new Date(al.onset),en=new Date(al.ends);if(on<=win.b&&en>=win.a&&/Small Craft|Gale|Storm|Marine|Hazardous Seas|Tornado|Severe/i.test(al.ev)){safety=safety||al.ev;R.push(['m',`NWS: ${al.ev}`])}});
+  }
+  s=Math.max(0,Math.min(100,Math.round(s)));
+  let v=s>=68?'GO':s>=50?'MAYBE':'NO';if(safety)v='NO';
+  return{day,score:s,verdict:v,reasons:R,safety,sun,moon,wt,sk,win,tr,wx,outlook:!inFc};
+}
+function fishWindow(day,sun,wt){
+  if(wt<60)return{a:addH(day,9.75),b:addH(day,15.5),kind:'cold'};
+  if(wt>=82)return{a:addH(sun.rise,-.25),b:addH(sun.rise,3.75),kind:'hot',eve:{a:addH(sun.set,-2.5),b:sun.set}};
+  return{a:addH(sun.rise,-.1),b:addH(sun.rise,5.9),kind:'normal'};
+}
+
+/* ================= PLAN BUILDER ================= */
+function windAt(t){if(!DATA.wx)return null;let best=null,bd=1e18;for(const x of DATA.wx){const d=Math.abs(x.t-t);if(d<bd){bd=d;best=x}}return bd<2*3600e3?best:null}
+const dist=(a,b)=>{const R=3958.8,dl=(b.lat-a.lat)*RAD,dn=(b.lng-a.lng)*RAD;const h=Math.sin(dl/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+function routePts(from,to){ // via waypoints belong to the destination unless returning
+  const pts=[[from.lat,from.lng]];if(from.id===undefined||from===LAUNCH){(to.via||[]).forEach(p=>pts.push(p))}else if(to===LAUNCH){[...(from.via||[])].reverse().forEach(p=>pts.push(p))}else{ // spot to spot: go back through shared waypoint chain roughly
+    const fv=from.via||[],tv=to.via||[];let k=0;while(k<fv.length&&k<tv.length&&fv[k][0]===tv[k][0]&&fv[k][1]===tv[k][1])k++;[...fv.slice(k)].reverse().forEach(p=>pts.push(p));tv.slice(k).forEach(p=>pts.push(p))}
+  pts.push([to.lat,to.lng]);return pts}
+const ptsLen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=dist({lat:p[i-1][0],lng:p[i-1][1]},{lat:p[i][0],lng:p[i][1]});return L};
+function protFrom(spot,wd){const i=Math.round(((wd%360)+360)%360/45)%8;return spot.prot[i]}
+function pickLures(sc,stop,stage){const wt=sc.wt.v,ws=stop.w?stop.w.ws:10,cc=sc.wx?sc.wx.cc:40;const L=[];
+  const stained=ws>14;const low=stop.slot===0&&sc.win.kind!=='cold';
+  if(stop.spot.type==='pass'&&[7,8,9].includes(sc.day.getMonth()))return['natural','paddle','spoon'];
+  if(wt<60){L.push('paddle','twitch','cork')}
+  else if(low&&ws<10&&wt>=65){L.push('top','jerk','paddle')}
+  else if(stained){L.push('spoon','cork','paddle')}
+  else if(cc<35&&ws<12){L.push('jerk','shrimp','spoon')}
+  else{L.push('paddle','spoon','shrimp')}
+  if(sc.day.getMonth()>=8&&sc.day.getMonth()<=10&&!L.includes('shrimp')&&wt>=60)L[2]='shrimp';
+  return L}
+function colorTip(sc,stop){const ws=stop.w?stop.w.ws:10,cc=sc.wx?sc.wx.cc:40;if(ws>14)return'Stained/choppy: dark or bright contrast (black/chartreuse, plum, root beer/chartreuse); gold spoon.';if(stop.slot===0||cc>70)return'Low light: darker silhouettes or bone topwater.';return'Clear & bright: natural/translucent (pearl, glow, new penny, shrimp).'}
+function buildPlan(sc){
+  const m=sc.day.getMonth();const segs=[];const w=sc.win;const n=3,len=(w.b-w.a)/n;
+  for(let i=0;i<n;i++)segs.push({a:new Date(w.a.getTime()+i*len),b:new Date(w.a.getTime()+(i+1)*len)});
+  if(w.eve){segs[2]={a:w.eve.a,b:w.eve.b,eve:1}}
+  const used=new Set();let prev=LAUNCH;const stops=[];
+  segs.forEach((g,i)=>{const mid=new Date((g.a.getTime()+g.b.getTime())/2);const wn=windAt(mid);const st=stageAt(mid);
+    const ws=wn?wn.ws:8,wd=wn?wn.wd:135;const lvl=st?(st.v<.6?'low':st.v>1.4?'high':'mid'):'mid';
+    let best=null,bs=-1;
+    SPOTS.forEach(sp=>{if(used.has(sp.id))return;if(sp.long&&!LONGRUNS)return;if(sp.maxWind&&ws>sp.maxWind)return;
+      let v=.34*sp.season[sc.sk]+.28*(ws<8?.9:protFrom(sp,wd))+.2*sp.water[lvl];
+      if(st&&st.trend==='falling'&&sp.drains)v+=.12;if(st&&st.trend==='rising'&&sp.type==='flat'&&lvl!=='high')v+=.06;
+      if(sc.win.kind==='cold'&&(sp.type==='edge'||sp.type==='marsh'))v+=.06;
+      if(sc.win.kind==='hot'&&i===1&&sp.type==='edge')v+=.1;
+      if(sc.win.kind==='hot'&&i!==1&&sp.type==='flat')v+=.06;
+      if([7,8,9].includes(m)&&sp.type==='pass'&&ws<=10)v+=.12;
+      const d=dist(prev,sp);v-=Math.min(.18,d*.018);
+      if(ws>15&&sp.prot[Math.round(wd/45)%8]<.5)v-=.2;
+      if(v>bs){bs=v;best=sp}});
+    if(!best)return;used.add(best.id);const pts=routePts(prev,best);const L=ptsLen(pts);
+    stops.push({slot:i,spot:best,a:g.a,b:g.b,mid,w:wn,st,lvl,run:{pts,mi:L,min:Math.round(L/CRUISE_MPH*60+4)},why:''});prev=best});
+  const back=routePts(prev,LAUNCH);
+  stops.forEach(s=>{s.lures=pickLures(sc,s,s.st)});
+  return{stops,back:{pts:back,mi:ptsLen(back),min:Math.round(ptsLen(back)/CRUISE_MPH*60+4)},launch:addH(stops[0].a,-(stops[0].run.min+15)/60)};
+}
+function driftText(s){const w=s.w;if(!w)return'No wind forecast for this hour — plan to pole or use the trolling motor.';
+  const down=(w.wd+180)%360;
+  if(w.ws<5)return`Calm (${Math.round(w.ws)} mph): pole or trolling motor; work into the current so bait washes toward the fish.`;
+  if(s.spot.type==='marsh')return`Wind ${dir16(w.wd)} ${Math.round(w.ws)}: stay on the protected (${dir16(w.wd)}) side of the mangroves; pole or wade downwind toward ${dir16(down)} along the edges.`;
+  if(s.spot.type==='pass')return`Wind ${dir16(w.wd)} ${Math.round(w.ws)}: anchor up-current of the structure and let scent wash back; don't drift the jetty rocks.`;
+  return`Wind ${dir16(w.wd)} ${Math.round(w.ws)} mph → drift ${dir16(w.wd)} to ${dir16(down)}. Set up on the ${dir16(w.wd)} (upwind) end, drift ${dir16(down)} across the ${s.spot.type==='edge'?'drop-off':'flat'}, ${s.spot.type==='edge'?'run back up-current and repeat':'idle wide around the grass back to the start'}.${w.ws>14?' Use a drift sock to slow down.':''}`}
+function currentText(s){if(!s.st)return'';if(s.st.trend==='slack')return'Near slack water — fish moving water elsewhere or wait for the turn.';const flood=s.spot.flood;const to=s.st.trend==='rising'?flood:(flood+180)%360;const opp=s.w&&Math.abs(((s.w.wd+180-to+540)%360)-180)>120;
+  return`Tide ${s.st.trend} (~${s.st.v.toFixed(1)} ft, bay-adjusted): current pushing ${dir16(to)}${opp?'; wind against current = choppy, slower drift':''}.`}
+
+/* ================= RENDER: CALENDAR ================= */
+let CM=new Date(today0.getFullYear(),today0.getMonth(),1);let SEL=null;const CACHE={};
+function sc(day){const k=ymd(day);if(!CACHE[k])CACHE[k]=scoreDay(day);return CACHE[k]}
+function renderCal(){Object.keys(CACHE).forEach(k=>delete CACHE[k]);
+  document.getElementById('mon').textContent=CM.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const first=CM.getDay(),dim=new Date(CM.getFullYear(),CM.getMonth()+1,0).getDate();let h=['S','M','T','W','T','F','S'].map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<first;i++)h+='<div class="day blank"></div>';
+  for(let d=1;d<=dim;d++){const day=new Date(CM.getFullYear(),CM.getMonth(),d);const past=day<today0;let cls='day',v='',w='';
+    if(!past){const s=sc(day);cls+=' '+s.verdict+(s.outlook?' out':'');v=s.outlook?s.verdict.toLowerCase():s.verdict;w=s.wx?`${dir8(s.wx.wd)} ${Math.round(s.wx.ws)}`:`${s.moon.name.split(' ')[0]}`}else cls+=' past';
+    if(SEL&&ymd(SEL)===ymd(day))cls+=' sel';
+    h+=`<button class="${cls}" data-d="${ymd(day)}" ${past?'disabled':''} aria-label="${day.toDateString()}"><b>${d}</b>${[0,6].includes(day.getDay())?'<i class="wk"></i>':''}<span class="v">${v}</span><span class="w">${esc(w)}</span></button>`}
+  const c=document.getElementById('cal');c.innerHTML=h;
+  c.querySelectorAll('.day[data-d]').forEach(b=>b.addEventListener('click',()=>{const [y,mo,dd]=b.dataset.d.split('-').map(Number);openDay(new Date(y,mo-1,dd),true)}));
+}
+document.getElementById('prev').onclick=()=>{CM=new Date(CM.getFullYear(),CM.getMonth()-1,1);if(CM<new Date(today0.getFullYear(),today0.getMonth(),1))CM=new Date(today0.getFullYear(),today0.getMonth(),1);renderCal()};
+document.getElementById('next').onclick=()=>{CM=new Date(CM.getFullYear(),CM.getMonth()+1,1);renderCal()};
+
+/* ================= RENDER: PLAN ================= */
+let CUR=null;
+function openDay(day,go){SEL=day;ADVSEL=null;const s=sc(day);const p=buildPlan(s);CUR={s,p};renderPlan(s,p);drawMap(s,p);renderCal();if(go)show('plan')}
+function windChart(s){const H=s.wx?s.wx.hrs:[];if(!H.length)return'';const W=600,Hh=150,pl=28,pb=22;const mx=Math.max(25,...H.map(x=>x.wg));const x=i=>pl+(W-pl-8)*i/(H.length-1),y=v=>8+(Hh-8-pb)*(1-v/mx);
+  let ia=H.findIndex(h=>h.t>=s.win.a),ib=H.findIndex(h=>h.t>=s.win.b);if(ia<0)ia=0;if(ib<0)ib=H.length-1;
+  let g=`<rect x="${x(ia)}" y="4" width="${Math.max(0,x(ib)-x(ia))}" height="${Hh-pb-4}" fill="#e4f3ea"/>`;
+  [10,15,20].forEach(v=>g+=`<line x1="${pl}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}" stroke="${v===20?'#e7a79c':'#ddd'}" stroke-dasharray="3 3"/><text x="2" y="${y(v)+4}" font-size="11" fill="#5a6b66">${v}</text>`);
+  g+=`<path d="${H.map((h,i)=>(i?'L':'M')+x(i)+','+y(h.wg)).join('')}" fill="none" stroke="#d9a21b" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  g+=`<path d="${H.map((h,i)=>(i?'L':'M')+x(i)+','+y(h.ws)).join('')}" fill="none" stroke="#0f3b36" stroke-width="2.5"/>`;
+  H.forEach((h,i)=>{if(i%2)return;g+=`<g transform="translate(${x(i)},${Hh-12}) rotate(${(h.wd+180)%360})"><path d="M0 -7 L4 4 L0 1 L-4 4Z" fill="#2f7fae"/></g>`;if(i%4===0)g+=`<text x="${x(i)}" y="${Hh-24}" font-size="10" text-anchor="middle" fill="#5a6b66">${fmtT(h.t)}</text>`});
+  return`<svg class="chart" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none">${g}</svg><p class="small" style="margin:4px 0 0">Wind mph (solid) and gusts (dashed); blue arrows point where the wind is blowing <i>to</i>; green band = your fishing window; red line = 20 mph no-go for a 15-ft boat.</p>`}
+function tideChart(s){if(!DATA.tides)return'';const a=s.day,b=addH(s.day,24);const T=DATA.tides.filter(x=>x.t>=a&&x.t<=b);if(T.length<3)return'';const W=600,H=120,pl=28;const mn=Math.min(...T.map(x=>x.v))-.2,mx=Math.max(...T.map(x=>x.v))+.2;const x=t=>pl+(W-pl-8)*(t-a)/(b-a),y=v=>8+(H-30)*(1-(v-mn)/(mx-mn));
+  let g=`<rect x="${x(s.win.a)}" y="4" width="${x(s.win.b)-x(s.win.a)}" height="${H-26}" fill="#e4f3ea"/>`;g+=`<path d="${T.map((p,i)=>(i?'L':'M')+x(p.t)+','+y(p.v)).join('')}" fill="none" stroke="#2f7fae" stroke-width="2.5"/>`;
+  (s.tr?s.tr.hilo:[]).forEach(p=>{g+=`<circle cx="${x(p.t)}" cy="${y(p.v)}" r="4" fill="#2f7fae"/><text x="${x(p.t)}" y="${y(p.v)+(p.type==='H'?-8:16)}" font-size="11" text-anchor="middle" fill="#11211e">${p.type==='H'?'High':'Low'} ${fmtT(p.t)} ${p.v.toFixed(1)}′</text>`});
+  [0,6,12,18].forEach(hh=>g+=`<text x="${x(addH(a,hh))}" y="${H-4}" font-size="10" fill="#5a6b66">${fmtT(addH(a,hh))}</text>`);
+  return`<svg class="chart" style="height:120px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><p class="small" style="margin:4px 0 0">NOAA Port Aransas prediction (MLLW). Redfish Bay/South Bay run ~1–2 h later with a smaller swing; wind can override it.</p>`}
+function renderPlan(s,p){
+  const d=s.day.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const alerts=DATA.alerts.filter(a=>{const on=new Date(a.onset),en=new Date(a.ends);return on<=addH(s.day,24)&&en>=s.day});
+  let h=`<div class="card"><div class="verdict"><div class="badge ${s.verdict}">${s.verdict}<small>${s.score}/100</small></div><div><h2 style="margin:0">${esc(d)}</h2><div class="small">${s.outlook?'Outlook only — wind/weather forecast not out yet. Re-check within 16 days.':'Live forecast'} · ${esc(s.moon.name)} (${s.moon.illum}%)</div></div></div>`;
+  if(s.safety)h+=`<div class="alert" style="margin-top:10px"><b>No-go:</b> ${esc(s.safety)}. Plan shows the best protected option if you still go on a later window.</div>`;
+  alerts.forEach(a=>h+=`<div class="alert" style="margin-top:8px"><b>${esc(a.ev)}</b> — ${esc(a.head||'')}</div>`);
+  h+=`<ul class="why">${s.reasons.map(r=>`<li class="${r[0]}">${esc(r[1])}</li>`).join('')}</ul></div>`;
+  const fr=s.wx&&s.wx.front;
+  h+=`<div class="card"><h3>Conditions</h3><div class="kv">
+   <div><b>${fmtT(s.sun.rise)} / ${fmtT(s.sun.set)}</b><span>Sunrise / sunset</span></div>
+   <div><b>${s.wx?dir16(s.wx.wd)+' '+Math.round(s.wx.ws):'—'}</b><span>Wind in window (mph)${s.wx?', gusts '+Math.round(s.wx.wg):''}</span></div>
+   <div><b>${s.wt.v}°F</b><span>Water · ${esc(s.wt.src)}</span></div>
+   <div><b>${s.tr?s.tr.range.toFixed(1)+' ft':(s.moon.dec>=22?'Strong':s.moon.dec<10?'Weak':'Moderate')}</b><span>Tide ${s.tr?'range (NOAA)':'strength (moon model)'}</span></div>
+   <div><b>${fmtT(s.moon.over)} · ${fmtT(s.moon.under)}</b><span>Solunar majors (moon over · under)</span></div>
+   <div><b>${s.wx&&s.wx.dp!=null?(s.wx.dp>0?'+':'')+s.wx.dp.toFixed(1)+' hPa':'—'}</b><span>Pressure change overnight</span></div>
+   <div><b>${fr&&fr.until!=null&&fr.until<72?'in '+Math.round(fr.until)+' h':fr&&fr.since!=null&&fr.since<96?Math.round(fr.since)+' h ago':'none'}</b><span>Cold front</span></div>
+   <div><b>${s.wx?Math.round(s.wx.cc)+'%':'—'}</b><span>Cloud cover (sight-fishing light)</span></div>
+  </div>${windChart(s)}${tideChart(s)}</div>`;
+  h+=`<div class="card"><h3>Game plan</h3><ol class="timeline">`;
+  h+=`<li><div class="t">${fmtT(p.launch)}</div><div><b>Launch — ${esc(LAUNCH.name)}</b><div class="small">${s.win.kind==='cold'?'Cold-water day: no need to be early. Fish the warm part of the day.':s.win.kind==='hot'?'Hot-water day: be fishing at first light, done by mid-morning, optional evening session.':'Be on the first spot at first light.'}</div></div></li>`;
+  p.stops.forEach((st,i)=>{h+=`<li><div class="t">${fmtT(st.a)}<br><span class="small">–${fmtT(st.b)}</span></div><div><div><span class="stopn">${i+1}</span><b>${esc(st.spot.name)}</b>${st.spot.approx?' <span class="small">(approx. pin)</span>':''}</div>
+   <div class="small">Run ${st.run.mi.toFixed(1)} mi · ~${st.run.min} min from ${i?'stop '+i:'the ramp'}${st.eve?' · evening session':''}</div>
+   <p style="margin:6px 0">${esc(st.spot.how)}</p>
+   <p style="margin:6px 0"><b>Drift:</b> ${esc(driftText(st))}</p>
+   ${st.st?`<p style="margin:6px 0"><b>Current:</b> ${esc(currentText(st))} Water level: <b>${st.lvl}</b>${st.lvl==='low'?' → potholes, guts, edges':st.lvl==='high'?' → push into marsh and shorelines':''}.</p>`:''}
+   <div><b>Throw:</b> ${st.lures.map(id=>`<span class="tag">${esc(LURES.find(l=>l.id===id).name)}</span>`).join('')}</div>
+   <div class="small">${esc(colorTip(s,st))}</div>
+   ${[st.spot.id===1,st.spot.id===2,st.spot.id===12].some(Boolean)?'<div class="small">Seagrass zone: come off plane before the grass; idle/pole only.</div>':''}
+   </div></li>`});
+  h+=`<li><div class="t">${fmtT(p.stops[p.stops.length-1].b)}</div><div><b>Run home</b><div class="small">${p.back.mi.toFixed(1)} mi · ~${p.back.min} min. Total running ~${(p.stops.reduce((a,x)=>a+x.run.mi,0)+p.back.mi).toFixed(1)} mi.</div></div></li></ol>
+  <div class="row" style="margin-top:8px"><button class="btn pri" id="seeMap">Show routes on the map</button><button class="btn" id="copyPlan">Copy plan text</button></div>
+  <p class="small">Legal: red drum 3/day, 20–28" slot (one oversized per license year with the Red Drum Tag). Check TPWD for current rules.</p></div>`;
+  document.getElementById('plan').innerHTML=h;
+  document.getElementById('seeMap').onclick=()=>{ADVSEL=null;show('map')};
+  document.getElementById('copyPlan').onclick=async e=>{const t=[`${d} — ${s.verdict} (${s.score}/100)`,...s.reasons.map(r=>(r[0]==='p'?'+ ':'- ')+r[1]),`Launch ${fmtT(p.launch)} ${LAUNCH.name}`,...p.stops.map((st,i)=>`${i+1}. ${fmtT(st.a)}–${fmtT(st.b)} ${st.spot.name} | ${driftText(st)} | ${st.lures.map(id=>LURES.find(l=>l.id===id).name).join(', ')}`)].join('\n');try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(x){e.target.textContent='Copy not allowed here'}};
+}
+
+/* ================= MAP ================= */
+let MAP,LAY,editMode=false;
+function initMap(){if(MAP||typeof L==='undefined')return;MAP=L.map('map',{zoomControl:true}).setView([27.84,-97.11],12);
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(MAP);
+  const chart=L.tileLayer('https://gis.charttools.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,opacity:.9,attribution:'NOAA charts — not for navigation'});
+  const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+  L.control.layers({'Satellite':sat,'NOAA nautical chart':chart},{'Place labels':labels},{collapsed:true}).addTo(MAP);
+  LAY=L.layerGroup().addTo(MAP);
+  const wc=L.control({position:'bottomleft'});wc.onAdd=()=>{const d=L.DomUtil.create('div','windrose');d.id='wrose';d.textContent='Wind —';return d};wc.addTo(MAP);
+}
+const pinIcon=(txt,bg)=>L.divIcon({className:'',html:`<div class="pin" style="background:${bg}">${txt}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
+function arrow(lat,lng,bear,lenM,color,weight){const dLat=lenM/111320,dLng=lenM/(111320*Math.cos(lat*RAD));const b=bear*RAD;const s=[lat-Math.cos(b)*dLat/2,lng-Math.sin(b)*dLng/2],e=[lat+Math.cos(b)*dLat/2,lng+Math.sin(b)*dLng/2];
+  const hl=.28;const l1=[e[0]-Math.cos(b-0.45)*dLat*hl,e[1]-Math.sin(b-0.45)*dLng*hl],l2=[e[0]-Math.cos(b+0.45)*dLat*hl,e[1]-Math.sin(b+0.45)*dLng*hl];
+  return[L.polyline([s,e],{color,weight,opacity:.95}),L.polygon([e,l1,l2],{color,fillColor:color,fillOpacity:1,weight:1})]}
+function drawMap(s,p){initMap();if(!MAP)return;LAY.clearLayers();
+  L.marker([LAUNCH.lat,LAUNCH.lng],{icon:pinIcon('⚓','#0f3b36')}).bindTooltip('Launch: '+LAUNCH.name).addTo(LAY);
+  const inPlan=new Set(p?p.stops.map(x=>x.spot.id):[]);
+  SPOTS.forEach(sp=>{if(inPlan.has(sp.id))return;const mk=L.marker([sp.lat,sp.lng],{icon:pinIcon(sp.id,'#5a6b66'),draggable:editMode}).bindTooltip(`${sp.id}. ${sp.name}${sp.approx?' (approx.)':''}`).addTo(LAY);mk.on('dragend',e=>savePin(sp,e.target.getLatLng()))});
+  if(p){p.stops.forEach((st,i)=>{const r=st.run.pts;L.polyline(r,{color:'#ff7a33',weight:4,dashArray:'8 6'}).addTo(LAY);
+      const mid=r[Math.floor((r.length-1)/2)],nx=r[Math.floor((r.length-1)/2)+1]||r[r.length-1];L.marker([(mid[0]+nx[0])/2,(mid[1]+nx[1])/2],{icon:L.divIcon({className:'',html:''})}).bindTooltip(`Run ${i+1} · ${st.run.mi.toFixed(1)} mi`,{permanent:true,className:'lbl',direction:'center'}).addTo(LAY);
+      const mk=L.marker([st.spot.lat,st.spot.lng],{icon:pinIcon(i+1,'#d1602a'),draggable:editMode}).bindTooltip(`Stop ${i+1} · ${fmtT(st.a)}`,{permanent:true,direction:'right',offset:[14,0],className:'lbl'}).bindPopup(`<b>Stop ${i+1}: ${esc(st.spot.name)}</b><br>${fmtT(st.a)}–${fmtT(st.b)}<br>${esc(driftText(st))}`).addTo(LAY);mk.on('dragend',e=>savePin(st.spot,e.target.getLatLng()));
+      if(st.w&&st.w.ws>=5&&st.spot.type!=='pass')arrow(st.spot.lat+.006,st.spot.lng-.006,(st.w.wd+180)%360,1800,'#e0322a',5).forEach(x=>x.bindTooltip(`Drift ${dir16(st.w.wd)} → ${dir16((st.w.wd+180)%360)}`).addTo(LAY));
+      if(st.st&&st.st.trend!=='slack'){const to=st.st.trend==='rising'?st.spot.flood:(st.spot.flood+180)%360;arrow(st.spot.lat-.007,st.spot.lng+.002,to,1300,'#2f9bd6',4).forEach(x=>x.bindTooltip(`Current ${st.st.trend}: toward ${dir16(to)}`).addTo(LAY))}});
+    L.polyline(p.back.pts,{color:'#ffd24d',weight:3,dashArray:'4 8'}).bindTooltip('Run home').addTo(LAY);
+    const all=[[LAUNCH.lat,LAUNCH.lng],...p.stops.flatMap(x=>x.run.pts)];MAP.fitBounds(all,{padding:[40,40]});
+    document.getElementById('maptitle').textContent=s.day.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+s.verdict;
+    document.getElementById('mapnote').textContent=` Launch ${fmtT(p.launch)} · ${p.stops.length} stops`;
+    const w=s.wx;document.getElementById('wrose').innerHTML=w?`<svg width="34" height="34" viewBox="-17 -17 34 34" style="display:block;margin:0 auto"><circle r="15" fill="#eef5f3"/><g transform="rotate(${(w.wd+180)%360})"><path d="M0 -13 L5 6 L0 2 L-5 6Z" fill="#e0322a"/></g></svg>Wind ${dir16(w.wd)} ${Math.round(w.ws)}`:'Wind: outlook';
+  }else{document.getElementById('maptitle').textContent='All spots'}
+}
+function savePin(sp,ll){sp.lat=+ll.lat.toFixed(5);sp.lng=+ll.lng.toFixed(5);sp.approx=0;try{localStorage.setItem('rp_spots',JSON.stringify(SPOTS.map(x=>({id:x.id,lat:x.lat,lng:x.lng}))))}catch(e){}renderSpots();if(CUR){CUR.p=buildPlan(CUR.s);renderPlan(CUR.s,CUR.p);drawMap(CUR.s,CUR.p)}}
+
+
+/* ================= ADVENTURES ================= */
+const ADV=[
+{id:'mud',name:'Mud Island & the San Jose back bays',mode:'run',lat:27.9439,lng:-97.0211,launch:LAUNCH,via:[[27.915,-97.10],[27.93,-97.05]],maxWind:15,prot:[.4,.6,.9,.8,.4,.3,.3,.3],season:{W:.7,Sp:.9,Su:.7,F:1},
+ blurb:'Remote shell-and-grass shorelines on the bay side of San Jose Island — a private island with no road access, so the back lakes see far less pressure than Redfish Bay.',
+ plan:['Run north out of Redfish Bay into Aransas Bay and follow the San Jose shoreline to Mud Island.','Pole the shell edges and the cuts into the back lakes on the incoming tide; reds push up the shorelines with the water.','Afternoon: drift the deeper grass lines off the island as the tide turns.'],
+ gear:'Push pole, wading boots (shell), weedless lures, plenty of water — no services.',risk:'Aransas Bay is open water — come home before the afternoon southeaster builds. San Jose Island is private above the high-tide line.'},
+{id:'cedar',name:'Cedar Bayou (San Jose / Matagorda Island pass)',mode:'run',lat:28.0611,lng:-96.8533,launch:LAUNCH,via:[[27.915,-97.10],[27.95,-97.04],[28.00,-96.95],[28.04,-96.88]],maxWind:12,prot:[.3,.4,.7,.6,.3,.3,.3,.3],season:{W:.6,Sp:.7,Su:.6,F:1},
+ blurb:'A natural Gulf pass between two uninhabited barrier islands, about 20 miles up the bay. Fall reds stage here on the way to spawn, and you may not see another boat.',
+ plan:['Leave at first light on a calm forecast; long run up Aransas Bay along the island.','Fish the bayou mouth and nearby flats on moving water — reds and bulls stage at the pass in fall.','Wade the surf side if the Gulf is flat; head back by early afternoon.'],
+ gear:'Full fuel plus reserve, VHF, anchor and extra line, cut mullet/crab and circle hooks for bulls.',risk:'Long open-water run in a 15-ft boat — calm days only, file a float plan, watch fuel.'},
+{id:'jetty',name:'San Jose surf & Port A north jetty',mode:'run',lat:27.8384,lng:-97.0438,launch:LAUNCH,via:[[27.866,-97.115],[27.842,-97.10],[27.838,-97.068],[27.842,-97.05]],maxWind:10,prot:[.6,.3,0,0,.2,.6,.8,.7],season:{W:.5,Sp:.5,Su:.9,F:1},
+ blurb:'When the Gulf lays down and "trout-green" water hits the beach, the San Jose surf and north jetty hold cruising reds and fall bulls. No boat? The Port A jetty boat runs to the north jetty and beach.',
+ plan:['Fish the jetty pocket and channel side on the moving tide.','Walk the San Jose beach and wade the first and second guts for reds cruising the troughs.','Fall: soak cut mullet on circle hooks off the jetty for bulls.'],
+ gear:'Gold spoon, paddletails, cut bait rig, wading belt, polarized glasses for spotting in the guts.',risk:'Strong pass current and ship wakes; Gulf only when seas are under 2 ft.'},
+{id:'goose',name:'Goose Island & St. Charles Bay (whooping crane country)',mode:'trailer',lat:28.165,lng:-96.985,approx:1,launch:{name:'Goose Island State Park ramp',lat:28.1342,lng:-96.9842},drive:25,maxWind:15,prot:[.5,.5,.5,.5,.5,.5,.5,.5],season:{W:1,Sp:.7,Su:.5,F:.8},
+ blurb:'Short drive north of Rockport. Winter is the season — endangered whooping cranes winter around the Aransas National Wildlife Refuge, and the shell reefs and marsh shorelines hold reds.',
+ plan:['Launch at Goose Island State Park.','Work the shell reefs and marsh edges on the moving tide; slow plastics on cold days.','Bring binoculars — keep your distance from the cranes.'],
+ gear:'Light tackle, Gulp! under a cork for cold days, camera/binoculars.',risk:'Shallow shell — idle and watch the depth.'},
+{id:'packery',name:'Packery Channel & North Padre flats',mode:'trailer',lat:27.62,lng:-97.24,approx:1,launch:{name:'Packery Channel Park',lat:27.6262,lng:-97.2213},drive:32,maxWind:15,prot:[.4,.4,.7,.7,.5,.3,.3,.3],season:{W:.8,Sp:.8,Su:.7,F:.9},
+ blurb:'A Gulf pass on North Padre Island with the Upper Laguna Madre flats right behind it — pass fishing and clear-water sight-casting in one day.',
+ plan:['Morning: Laguna-side flats and grass edges for sight-casting.','Midday: the channel and jetties on moving water.','Evening: surf side if the Gulf is calm.'],
+ gear:'Wading gear, weedless jerk shads, spoon, bait rig for the channel.',risk:'Soft sand on the beach roads; strong channel current.'},
+{id:'bird',name:'Upper Laguna Madre — Bird Island Basin',mode:'trailer',lat:27.49,lng:-97.30,approx:1,launch:{name:'Bird Island Basin (Padre Island National Seashore)',lat:27.4715,lng:-97.3122},drive:55,maxWind:16,prot:[.3,.5,.8,.8,.6,.3,.2,.2],season:{W:.9,Sp:1,Su:.7,F:.9},
+ blurb:'Gin-clear, knee-deep water and miles of grass: the sight-casting trip. Cheap camping right on the water for an overnight.',
+ plan:['Wade or kayak the grass flats north and south of the basin at first light.','Look for tailing and pushing reds over sand pockets in the grass.','Camp overnight and fish the evening slick.'],
+ gear:'National Seashore pass, wading boots, stingray guards, weedless plastics, topwater.',risk:'Wind-tide can drop the Laguna fast on north winds; shuffle your feet for stingrays.'},
+{id:'baffin',name:'Baffin Bay — rocks and trophy fish',mode:'trailer',lat:27.28,lng:-97.58,approx:1,launch:{name:'Kaufer-Hubert boat ramp (Riviera)',lat:27.3194,lng:-97.6826},drive:75,maxWind:14,prot:[.6,.4,.3,.4,.5,.4,.5,.6],season:{W:1,Sp:1,Su:.5,F:.8},
+ blurb:'The Texas trophy water: serpulid-worm rock reefs, big trout and slot reds. Winter and spring are prime.',
+ plan:['Launch at Kaufer-Hubert; idle carefully — Baffin rocks wreck lower units.','Wade or drift the rock edges and the grass/mud transitions.','Slow-roll paddletails and suspending twitchbaits over the rocks in cold water.'],
+ gear:'Waders in winter, twitchbaits, paddletails, a chart of the rocks.',risk:'Submerged rocks — run only marked paths, never on plane over unfamiliar water.'},
+{id:'pringle',name:'Pringle Lake & the Matagorda Island back lakes',mode:'trailer',lat:28.3164,lng:-96.5170,launch:{name:"Port O'Connor ramp",lat:28.4321,lng:-96.4329},via:[[28.40,-96.45]],drive:100,maxWind:14,prot:[.5,.6,.8,.8,.5,.3,.3,.4],season:{W:.8,Sp:1,Su:.7,F:1},
+ blurb:'Iconic back lakes on Matagorda Island — shorelines full of reds and potholes with trout. Make it an overnight in Port O\'Connor.',
+ plan:['Cross Espiritu Santo Bay to the back lakes at first light.','Pole the shorelines and the guts into the lakes on the incoming tide.','Work the deeper potholes on the falling tide.'],
+ gear:'Push pole, wading boots, weedless plastics, topwater; overnight bag.',risk:'Big bay crossing — check the wind; lakes get very skinny on low water.'}
+];
+function advScore(sc,a){const m=sc.day.getMonth();let v=a.season[sc.sk]*45;const R=[];
+  if(sc.wx){const ws=sc.wx.ws,wd=sc.wx.wd;const pr=a.prot[Math.round(((wd%360)+360)%360/45)%8];
+    if(ws>a.maxWind){v-=30;R.push(`Wind ${Math.round(ws)} mph is over this trip's ${a.maxWind} mph limit`)}else{v+=25*(1-ws/ (a.maxWind+5));R.push(`Wind ${dir16(wd)} ${Math.round(ws)} mph is workable`)}
+    v+=15*pr;if(pr>=.7)R.push(`Sheltered from ${dir16(wd)} wind`);if(sc.safety)v-=20}
+  else R.push('Outlook only — no wind forecast yet');
+  if(a.id==='cedar'||a.id==='jetty'){if([7,8,9].includes(m)){v+=12;R.push('Bull red run season (mid-Aug–Oct)')}}
+  if(a.id==='goose'&&[11,0,1,2].includes(m)){v+=8;R.push('Whooping crane season')}
+  if(a.id==='baffin'&&sc.wt.v<65){v+=6;R.push('Cool water: prime Baffin season')}
+  if(sc.tr&&sc.tr.range>=1)v+=5;
+  v=Math.round(Math.max(0,Math.min(100,v)));const verdict=(sc.safety&&a.mode==='run')||v<45?'NO':v>=65?'GO':'MAYBE';return{v,verdict,R}}
+function renderAdv(){const el=document.getElementById('adv');if(!SEL){el.innerHTML='<div class="card">Pick a date on the Calendar first.</div>';return}
+  const s=sc(SEL);const list=ADV.map(a=>({a,r:advScore(s,a)})).sort((x,y)=>y.r.v-x.r.v);
+  el.innerHTML=`<div class="card small">${esc(SEL.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))}${s.outlook?' · outlook only':''} · ${s.wx?'Wind '+dir16(s.wx.wd)+' '+Math.round(s.wx.ws)+' mph':'no wind forecast yet'} · water ~${s.wt.v}°F</div>`+
+  list.map(({a,r},i)=>{const runMi=a.mode==='run'?ptsLen([[a.launch.lat,a.launch.lng],...(a.via||[]),[a.lat,a.lng]]):ptsLen([[a.launch.lat,a.launch.lng],...(a.via||[]),[a.lat,a.lng]]);
+   const go=a.mode==='run'?`Boat from Conn Brown · ${runMi.toFixed(0)} mi run (~${Math.round(runMi/CRUISE_MPH*60)} min)`:`Trailer ~${a.drive} mi (~${Math.round(a.drive/50*60)} min drive) to ${a.launch.name}`;
+   const depart=a.mode==='run'?addH(s.win.a,-(runMi/CRUISE_MPH+.25)):addH(s.win.a,-(a.drive/50+.75+ptsLen([[a.launch.lat,a.launch.lng],...(a.via||[]),[a.lat,a.lng]])/CRUISE_MPH));
+   return`<div class="card"><div class="verdict"><div class="badge ${r.verdict}" style="font-size:16px;min-width:76px">${i+1}. ${r.verdict}<small>${r.v}/100</small></div><div><h3 style="margin:0">${esc(a.name)}</h3><div class="small">${esc(go)}${a.approx?' · fishing-area pin approx.':''}</div></div></div>
+   <p>${esc(a.blurb)}</p><ul class="why">${r.R.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+   <details><summary><b>Game plan</b></summary><ol class="timeline"><li><div class="t">${fmtT(depart)}</div><div><b>${a.mode==='run'?'Launch Conn Brown':'Leave Aransas Pass'}</b><div class="small">${esc(go)}</div></div></li>
+   ${a.plan.map((p,k)=>{const t=new Date(s.win.a.getTime()+k*(s.win.b-s.win.a)/a.plan.length);return`<li><div class="t">${fmtT(t)}</div><div>${esc(p)}${k===0&&s.wx?`<div class="small">${esc(driftText({w:windAt(t),spot:{type:'flat'}}))}</div>`:''}</div></li>`}).join('')}
+   <li><div class="t">${fmtT(s.win.b)}</div><div><b>Head home</b>${s.win.eve?'<div class="small">Hot day: optional evening session '+fmtT(s.win.eve.a)+'–'+fmtT(s.win.eve.b)+'</div>':''}</div></li></ol>
+   <p><b>Bring:</b> ${esc(a.gear)}</p><p><b>Watch out:</b> ${esc(a.risk)}</p></details>
+   <div class="row" style="margin-top:8px"><button class="btn pri" data-adv="${a.id}">Show on map</button></div></div>`}).join('');
+  el.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>{ADVSEL=ADV.find(a=>a.id===b.dataset.adv);show('map')})}
+let ADVSEL=null;
+function drawAdv(a){initMap();if(!MAP)return;LAY.clearLayers();
+  L.marker([LAUNCH.lat,LAUNCH.lng],{icon:pinIcon('⚓','#0f3b36')}).bindTooltip('Home ramp: '+LAUNCH.name).addTo(LAY);
+  const boat=[[a.launch.lat,a.launch.lng],...(a.via||[]),[a.lat,a.lng]];
+  if(a.mode==='trailer'){L.marker([a.launch.lat,a.launch.lng],{icon:pinIcon('🚙','#2f7fae')}).bindTooltip(a.launch.name,{permanent:true,direction:'right',offset:[14,0],className:'lbl'}).addTo(LAY);
+    L.polyline([[LAUNCH.lat,LAUNCH.lng],[a.launch.lat,a.launch.lng]],{color:'#2f7fae',weight:3,dashArray:'2 8'}).bindTooltip(`Drive ~${a.drive} mi by road (line is not the road)`,{permanent:true,className:'lbl',direction:'center'}).addTo(LAY)}
+  L.polyline(boat,{color:'#ff7a33',weight:4,dashArray:'8 6'}).bindTooltip(`Boat run ${ptsLen(boat).toFixed(1)} mi`,{permanent:true,className:'lbl',direction:'center'}).addTo(LAY);
+  L.marker([a.lat,a.lng],{icon:pinIcon('★','#d1602a')}).bindTooltip(a.name+(a.approx?' (approx.)':''),{permanent:true,direction:'right',offset:[14,0],className:'lbl'}).addTo(LAY);
+  const s=SEL?sc(SEL):null;if(s&&s.wx)arrow(a.lat+.01,a.lng-.01,(s.wx.wd+180)%360,2500,'#e0322a',5).forEach(x=>x.bindTooltip('Drift / wind direction').addTo(LAY));
+  MAP.fitBounds([[LAUNCH.lat,LAUNCH.lng],...boat],{padding:[50,50]});
+  document.getElementById('maptitle').textContent='Adventure: '+a.name;document.getElementById('mapnote').textContent=a.mode==='trailer'?' Trailer trip':' Boat from Conn Brown';
+  document.getElementById('wrose').textContent=s&&s.wx?'Wind '+dir16(s.wx.wd)+' '+Math.round(s.wx.ws):'Wind: outlook'}
+
+/* ================= OTHER VIEWS ================= */
+function renderLures(){document.getElementById('lures').innerHTML=LURES.map(l=>`<div class="lure">${LURE_SVG[l.id]}<h3>${esc(l.name)}</h3><div class="small">${esc(l.ex)}</div><p style="margin:6px 0"><b>When:</b> ${esc(l.when)}</p><p style="margin:6px 0"><b>Rig:</b> ${esc(l.rig)}</p><p style="margin:6px 0"><b>Colors:</b> ${esc(l.colors)}</p><a href="${l.q?shop(l.q):'#'}">Shop / photos ›</a></div>`).join('')}
+function renderSci(){document.getElementById('sci').innerHTML=SCI.map(f=>`<div class="fact"><h3>${esc(f[0])}</h3><p>${esc(f[1])}</p><p><b>Planner uses it:</b> ${esc(f[2])}</p><a href="${f[3]}">Source: ${esc(f[4])} ›</a></div>`).join('')}
+function renderSpots(){const P=['N','NE','E','SE','S','SW','W','NW'];document.querySelector('#spt tbody').innerHTML=SPOTS.map(s=>`<tr><td><b>${s.id}</b></td><td><b>${esc(s.name)}</b>${s.approx?' <span class="small">(approx.)</span>':''}${s.moved?' <span class="small">(your pin)</span>':''}${s.long?' <span class="small">(long run)</span>':''}</td><td>${esc(s.best)}</td><td>${P.filter((d,i)=>s.prot[i]>=.75).join(', ')||'—'}</td></tr>`).join('')}
+function show(v){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));if(v==='adv')renderAdv();if(v==='map'){initMap();setTimeout(()=>{MAP&&MAP.invalidateSize();if(ADVSEL){drawAdv(ADVSEL)}else if(!CUR)drawMap(null,null);else drawMap(CUR.s,CUR.p)},60)}window.scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+document.getElementById('edit').onclick=e=>{editMode=!editMode;e.target.textContent='Edit pin locations: '+(editMode?'on — drag pins on the Map':'off');if(editMode)show('map');else if(MAP)drawMap(CUR?CUR.s:null,CUR?CUR.p:null)};
+document.getElementById('reset').onclick=()=>{try{localStorage.removeItem('rp_spots')}catch(e){}SPOTS=JSON.parse(JSON.stringify(SPOTS0));renderSpots();if(CUR)openDay(CUR.s.day,false)};
+const lr=document.getElementById('longruns');lr.checked=LONGRUNS;lr.onchange=()=>{LONGRUNS=lr.checked;try{localStorage.setItem('rp_long',LONGRUNS?'1':'0')}catch(e){}if(CUR)openDay(CUR.s.day,false)};
+
+renderLures();renderSci();renderSpots();
+if(typeof SunCalc==='undefined'){document.getElementById('src').innerHTML='<span class="bad">Could not load the astronomy library — check your connection and reload.</span>'}
+else{renderCal();loadAll()}
+}
+</script>
+</body>
+</html>
